@@ -2,43 +2,35 @@ export default {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
-    // Endpoint de datos reales de actividad geomagnética (NASA DONKI)
     if (url.pathname === "/api/resonancia") {
       try {
         const hoy = new Date();
-        const hace30Dias = new Date(hoy.getTime() - 30 * 24 * 60 * 60 * 1000);
-        const startDate = hace30Dias.toISOString().split("T")[0];
+        const hace90Dias = new Date(hoy.getTime() - 90 * 24 * 60 * 60 * 1000);
+        const startDate = hace90Dias.toISOString().split("T")[0];
         const endDate = hoy.toISOString().split("T")[0];
 
-        const nasaUrl = `https://nasa.gov{startDate}&endDate=${endDate}&api_key=DEMO_KEY`;
+        const base = "https://nasa.gov";
+        const nasaUrl = `${base}?startDate=${startDate}&endDate=${endDate}&api_key=DEMO_KEY`;
+
         const resp = await fetch(nasaUrl, {
           headers: { "User-Agent": "Observatorio-Resonancia-Planetaria/1.0" },
           cf: { cacheTtl: 3600, cacheEverything: true },
         });
 
         if (!resp.ok) {
-          return Response.json(
-            { estado: "sin_datos", mensaje: "La API abierta de NASA está ocupada. Intenta nuevamente en unos minutos.", eventos: [] },
-            { status: 200 },
-          );
+          return Response.json({ estado: "pausa", eventos: [] });
         }
 
         const datos = await resp.json();
         return Response.json({
           estado: "ok",
-          fuente: "NASA DONKI (Space Weather Database)",
-          rango: `${startDate} a ${endDate}`,
-          eventos: Array.isArray(datos) ? datos.slice(-6).reverse() : [],
+          eventos: Array.isArray(datos) ? datos.slice(-5).reverse() : [],
         });
       } catch {
-        return Response.json(
-          { estado: "error", mensaje: "No se pudo conectar con la fuente oficial de datos.", eventos: [] },
-          { status: 200 },
-        );
+        return Response.json({ estado: "error", eventos: [] });
       }
     }
 
-    // Interfaz web accesible y sensorialmente amigable
     const html = `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -85,10 +77,7 @@ export default {
       margin-bottom: 1.5rem;
     }
     .panel h2 { font-size: 1.15rem; margin-bottom: 0.75rem; color: var(--accent); }
-    .evento {
-      border-top: 1px solid var(--border);
-      padding: 1rem 0;
-    }
+    .evento { border-top: 1px solid var(--border); padding: 1rem 0; }
     .evento:first-child { border-top: none; padding-top: 0; }
     .kp { font-weight: 600; color: var(--safe); }
     footer { margin-top: 2rem; font-size: 0.85rem; color: var(--muted); text-align: center; }
@@ -105,7 +94,7 @@ export default {
     </header>
 
     <section class="panel" aria-live="polite">
-      <h2>Registros Recientes (Últimos 30 días — NASA DONKI)</h2>
+      <h2>Registros Recientes (Últimos 90 días — NASA DONKI)</h2>
       <div id="contenido">Cargando telemetría oficial desde la red global...</div>
     </section>
 
@@ -127,7 +116,7 @@ export default {
         const data = await res.json();
 
         if (!data.eventos || data.eventos.length === 0) {
-          contenedor.innerHTML = "<p>No se registran tormentas geomagnéticas mayores en los últimos 30 días (campo terrestre en estado estable) o la API pública está en pausa temporal.</p>";
+          contenedor.innerHTML = "<p>Campo geomagnético estable sin tormentas mayores registradas en el periodo o límite temporal de DEMO_KEY alcanzado.</p>";
           return;
         }
 
@@ -135,10 +124,11 @@ export default {
           const kpMax = ev.allKpIndex && ev.allKpIndex.length
             ? Math.max(...ev.allKpIndex.map(k => k.kpIndex))
             : "N/D";
+          const fecha = ev.startTime ? ev.startTime.replace("T", " ").replace("Z", " UTC") : "No especificada";
           return \`
             <div class="evento">
               <div><strong>ID Evento:</strong> \${ev.gstID || "Registro NASA"}</div>
-              <div><strong>Inicio observado (UTC):</strong> \${ev.startTime || "No especificado"}</div>
+              <div><strong>Inicio observado:</strong> \${fecha}</div>
               <div><strong>Índice Geomagnético Máximo (Kp):</strong> <span class="kp">\${kpMax}</span></div>
             </div>
           \`;
